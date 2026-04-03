@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GraphRAG Interface</title>
+  <style>
+    /* ── Reset ──────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Tokens ─────────────────────────────────────────────────── */
+    :root {
+      --bg:          #F2F2F7;
+      --surface:     #FFFFFF;
+      --surface-2:   #F2F2F7;
+      --divider:     rgba(60,60,67,0.08);
+      --border:      rgba(60,60,67,0.14);
+      --shadow-xs:   0 1px 2px rgba(0,0,0,0.05);
+      --shadow-sm:   0 2px 8px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
+      --shadow:      0 4px 20px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.05);
+      --shadow-lg:   0 12px 40px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
+      --accent:      #007AFF;
+      --accent-lt:   #E8F2FF;
+      --accent-dk:   #0062CC;
+      --green:       #34C759;  --green-lt:  #E8F8ED;
+      --amber:       #FF9F0A;  --amber-lt:  #FFF4E0;
+      --red:         #FF3B30;  --red-lt:    #FFEEED;
+      --purple:      #AF52DE;
+      --text:        #1C1C1E;
+      --text-2:      #3A3A3C;
+      --text-3:      #8E8E93;
+      --text-4:      #C7C7CC;
+      --r-xs: 6px; --r-sm: 10px; --r: 14px; --r-lg: 18px; --r-xl: 22px; --r-pill: 999px;
+      --font: -apple-system,'SF Pro Text','Segoe UI',system-ui,sans-serif;
+      --font-d: -apple-system,'SF Pro Display','Segoe UI',system-ui,sans-serif;
+      --mono: 'SF Mono','Fira Code','Cascadia Code','Consolas',monospace;
+    }
+
+    html, body { height: 100%; font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; -webkit-font-smoothing: antialiased; }
+
+    /* ── Shell ──────────────────────────────────────────────────── */
+    #app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    header {
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 20px; height: 54px; min-height: 54px; flex-shrink: 0;
+      background: rgba(255,255,255,0.88); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--divider); z-index: 20;
+    }
+    .logo { font-family: var(--font-d); font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
+    .logo .accent { color: var(--accent); }
+    .hspacer { flex: 1; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border); }
+    .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-4); flex-shrink: 0; }
+    .pill.ok { background: var(--green-lt); color: #1A7A35; border-color: rgba(52,199,89,.25); }
+    .pill.ok .dot { background: var(--green); box-shadow: 0 0 0 2px rgba(52,199,89,.2); }
+    .pill.warn .dot { background: var(--amber); }
+
+    .layout { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── Sidebar ────────────────────────────────────────────────── */
+    aside { width: 300px; min-width: 300px; background: var(--surface); border-right: 1px solid var(--divider); display: flex; flex-direction: column; overflow: hidden; }
+    .sidebar-scroll { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+    .sidebar-scroll::-webkit-scrollbar { width: 0; }
+
+    .section { display: flex; flex-direction: column; gap: 8px; }
+    .sect-label { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); padding: 0 2px; display: flex; align-items: center; justify-content: space-between; }
+    .sect-label button { background: none; border: none; color: var(--text-3); cursor: pointer; font-size: 13px; width: 22px; height: 22px; border-radius: var(--r-xs); display: flex; align-items: center; justify-content: center; }
+    .sect-label button:hover { background: var(--surface-2); color: var(--text); }
+
+    .info-card { background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .irow { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .irow .k { color: var(--text-3); }
+    .irow .v { color: var(--text); font-weight: 500; max-width: 168px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: var(--r-sm); border: none; cursor: pointer; font-size: 13px; font-weight: 600; font-family: var(--font); transition: all .15s; white-space: nowrap; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 1px 3px rgba(0,122,255,.3); }
+    .btn-primary:hover { background: var(--accent-dk); }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #E8E8EE; }
+    .btn-danger { background: var(--red-lt); color: var(--red); border: 1px solid rgba(255,59,48,.25); }
+    .btn-danger:hover { background: #FFD5D3; }
+    .btn-full { width: 100%; }
+    .btn-sm { padding: 7px 12px; font-size: 12px; }
+    .btn-row { display: flex; gap: 7px; }
+    .btn-row .btn { flex: 1; }
+
+    /* ── File search & controls ─────────────────────────────────── */
+    .file-search-wrap { position: relative; }
+    .file-search-wrap .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 13px; pointer-events: none; }
+    #file-search {
+      width: 100%; padding: 8px 30px 8px 30px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--r-sm); font-size: 13px; font-family: var(--font);
+      color: var(--text); outline: none;
+    }
+    #file-search:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px rgba(0,122,255,.1); }
+    #file-search::placeholder { color: var(--text-4); }
+    .search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text-3); font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 4px; display: none; }
+    .search-clear:hover { color: var(--text); background: var(--border); }
+    .search-clear.visible { display: block; }
+
+    .sel-bar { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+    .sel-count { flex: 1; font-weight: 600; }
+    .sel-btn { background: none; border: none; cursor: pointer; font-size: 11px; font-weight: 700; color: var(--accent); padding: 3px 7px; border-radius: var(--r-xs); }
+    .sel-btn:hover { background: var(--accent-lt); }
+
+    /* ── File list ──────────────────────────────────────────────── */
+    .file-list { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow-y: auto; }
+    .file-list::-webkit-scrollbar { width: 4px; }
+    .file-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .file-item {
+      display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+      border-radius: var(--r-sm); border: 1px solid transparent;
+      background: var(--surface-2); cursor: default;
+      transition: all .12s;
+    }
+    .file-item:hover { background: #fff; border-color: var(--border); }
+    .file-item.selected { background: var(--accent-lt); border-color: rgba(0,122,255,.2); }
+
+    /* Custom checkbox */
+    .file-check { appearance: none; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--text-4); background: #fff; cursor: pointer; flex-shrink: 0; position: relative; transition: all .12s; }
+    .file-check:checked { background: var(--accent); border-color: var(--accent); }
+    .file-check:checked::after { content: ''; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px; border: 2px solid #fff; border-top: none; border-left: none; transform: rotate(45deg); }
+    .file-check:hover { border-color: var(--accent); }
+
+    .file-body { flex: 1; min-width: 0; cursor: pointer; }
+    .file-body:hover .file-title { color: var(--accent); }
+    .file-title { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .12s; }
+    .file-fname { font-size: 10px; color: var(--text-3); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+    .file-preview-btn { background: none; border: none; cursor: pointer; color: var(--text-4); font-size: 14px; padding: 3px 4px; border-radius: 4px; flex-shrink: 0; transition: all .12s; }
+    .file-preview-btn:hover { color: var(--accent); background: var(--accent-lt); }
+
+    .file-empty { font-size: 12px; color: var(--text-3); text-align: center; padding: 12px 4px; font-style: italic; }
+
+    .hint-box { background: var(--accent-lt); border: 1px solid rgba(0,122,255,.15); border-radius: var(--r-sm); padding: 9px 12px; font-size: 11px; line-height: 1.6; color: #0055AA; }
+    .hint-box code { font-family: var(--mono); font-weight: 600; }
+
+    /* ── Log ────────────────────────────────────────────────────── */
+    #log-output { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px 12px; height: 150px; overflow-y: auto; font-family: var(--mono); font-size: 11px; line-height: 1.6; color: var(--text-3); }
+    #log-output::-webkit-scrollbar { width: 4px; }
+    #log-output::-webkit-scrollbar-thumb { background: var(--border); }
+    .ll { white-space: pre-wrap; word-break: break-all; }
+    .ll.success { color: #1A7A35; }
+    .ll.error   { color: var(--red); }
+    .ll.warn    { color: #915800; }
+    .ll.info    { color: var(--accent); }
+    .ll.done    { color: #1A7A35; font-weight: 700; }
+
+    .divider { height: 1px; background: var(--divider); }
+
+    /* ── Chat ───────────────────────────────────────────────────── */
+    main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+    #messages { flex: 1; overflow-y: auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; }
+    #messages::-webkit-scrollbar { width: 6px; }
+    #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; flex: 1; padding: 48px 32px; gap: 16px; }
+    .welcome-icon { font-size: 48px; }
+    .welcome h2 { font-family: var(--font-d); font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+    .welcome p { font-size: 15px; color: var(--text-2); max-width: 420px; line-height: 1.65; }
+    .step-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; max-width: 520px; }
+    .step-card { background: var(--surface); border-radius: var(--r-sm); padding: 10px 15px; border: 1px solid var(--border); box-shadow: var(--shadow-xs); font-size: 12px; color: var(--text-2); text-align: left; }
+    .step-card strong { display: block; font-size: 10px; color: var(--accent); font-weight: 700; margin-bottom: 2px; letter-spacing: .3px; text-transform: uppercase; }
+
+    .message { display: flex; flex-direction: column; max-width: 80%; animation: msg-in .2s ease both; }
+    @keyframes msg-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; } }
+    .message.user { align-self: flex-end; align-items: flex-end; }
+    .message.assistant { align-self: flex-start; align-items: flex-start; }
+    .msg-meta { font-size: 11px; color: var(--text-3); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .message.user .msg-meta { flex-direction: row-reverse; }
+    .search-badge { background: var(--accent-lt); color: var(--accent); border-radius: var(--r-pill); padding: 1px 8px; font-size: 10px; font-weight: 700; }
+
+    .bubble { padding: 12px 16px; border-radius: var(--r-lg); line-height: 1.65; word-break: break-word; }
+    .message.user .bubble { background: var(--accent); color: #fff; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); box-shadow: 0 2px 8px rgba(0,122,255,.25); }
+    .message.assistant .bubble { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-lg) var(--r-lg) var(--r-lg) var(--r-xs); box-shadow: var(--shadow-sm); }
+    .message.assistant .bubble.is-error { background: var(--red-lt); border-color: rgba(255,59,48,.2); color: #C0392B; }
+
+    .bubble h2, .bubble h3, .bubble h4 { color: var(--text); margin: 12px 0 4px; font-family: var(--font-d); }
+    .bubble h2 { font-size: 17px; } .bubble h3 { font-size: 15px; } .bubble h4 { font-size: 13px; }
+    .message.user .bubble h2, .message.user .bubble h3, .message.user .bubble h4 { color: #fff; }
+    .bubble p { margin: 5px 0; }
+    .bubble ul, .bubble ol { padding-left: 18px; margin: 6px 0; }
+    .bubble li { margin: 3px 0; line-height: 1.55; }
+    .bubble strong { font-weight: 700; }
+    .bubble code { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; }
+    .message.user .bubble code { background: rgba(255,255,255,.2); }
+    .bubble pre { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 12px 14px; overflow-x: auto; margin: 8px 0; }
+    .bubble pre code { background: none; padding: 0; font-size: 12px; }
+
+    .typing .bubble { padding: 14px 18px; display: flex; align-items: center; gap: 4px; }
+    .type-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-4); animation: tbounce 1s infinite; }
+    .type-dot:nth-child(2) { animation-delay: .18s; }
+    .type-dot:nth-child(3) { animation-delay: .36s; }
+    @keyframes tbounce { 0%,60%,100% { transform:none; opacity:.35; } 30% { transform:translateY(-5px); opacity:1; } }
+
+    /* ── Input bar ──────────────────────────────────────────────── */
+    .input-area { border-top: 1px solid var(--divider); background: rgba(255,255,255,.9); backdrop-filter: blur(20px); padding: 12px 20px; display: flex; gap: 10px; align-items: flex-end; }
+    #search-method { height: 44px; padding: 0 28px 0 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 13px; font-weight: 600; font-family: var(--font); cursor: pointer; outline: none; appearance: none; flex-shrink: 0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+    #search-method:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,122,255,.1); }
+    #query-input { flex: 1; resize: none; min-height: 44px; max-height: 120px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 14px; font-family: var(--font); padding: 11px 14px; outline: none; line-height: 1.5; }
+    #query-input:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px rgba(0,122,255,.1); }
+    #query-input::placeholder { color: var(--text-4); }
+    #query-input:disabled { opacity: .5; }
+    #send-btn { width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--accent); color: #fff; border: none; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; transition: all .15s; flex-shrink: 0; box-shadow: 0 1px 4px rgba(0,122,255,.3); }
+    #send-btn:hover { background: var(--accent-dk); transform: scale(1.04); }
+    #send-btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+    /* ── Shared modal base ──────────────────────────────────────── */
+    .modal-overlay { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.3); backdrop-filter: blur(4px); align-items: center; justify-content: center; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; animation: modal-in .22s cubic-bezier(.4,0,.2,1); }
+    @keyframes modal-in { from { opacity:0; transform:scale(.96) translateY(8px); } to { opacity:1; transform:none; } }
+    .modal-header { display: flex; align-items: center; padding: 20px 24px 16px; border-bottom: 1px solid var(--divider); gap: 12px; }
+    .modal-header h2 { flex: 1; font-size: 17px; font-weight: 700; font-family: var(--font-d); letter-spacing: -.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .modal-close { width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); border: none; cursor: pointer; color: var(--text-3); font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; transition: all .15s; flex-shrink: 0; }
+    .modal-close:hover { background: var(--border); color: var(--text); }
+    .modal-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 24px; border-top: 1px solid var(--divider); }
+
+    /* ── Settings modal ─────────────────────────────────────────── */
+    #settings-modal { width: 620px; max-width: 95vw; max-height: 88vh; }
+    .modal-tabs { display: flex; gap: 2px; padding: 8px 24px 0; border-bottom: 1px solid var(--divider); }
+    .tab-btn { padding: 7px 14px; background: none; border: none; cursor: pointer; font-size: 13px; font-weight: 600; font-family: var(--font); color: var(--text-3); border-radius: var(--r-sm) var(--r-sm) 0 0; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all .15s; }
+    .tab-btn:hover { color: var(--text); background: var(--surface-2); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .modal-body { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+    .modal-body::-webkit-scrollbar { width: 6px; }
+    .modal-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .tab-pane { display: none; flex-direction: column; gap: 14px; }
+    .tab-pane.active { display: flex; }
+    textarea.yaml-editor { width: 100%; height: 320px; resize: vertical; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text-2); font-family: var(--mono); font-size: 12px; padding: 14px; outline: none; line-height: 1.6; }
+    textarea.yaml-editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,122,255,.1); }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group label { font-size: 12px; font-weight: 600; color: var(--text-3); }
+    .form-group input { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); padding: 9px 12px; font-size: 13px; font-family: var(--font); outline: none; }
+    .form-group input:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px rgba(0,122,255,.1); }
+    .callout { border-radius: var(--r-sm); padding: 10px 14px; font-size: 12px; line-height: 1.65; }
+    .callout.blue  { background: var(--accent-lt); border: 1px solid rgba(0,122,255,.15); color: #0055AA; }
+    .callout.green { background: var(--green-lt);  border: 1px solid rgba(52,199,89,.2);  color: #1A7A35; }
+    .callout strong { font-weight: 700; }
+    .callout code { font-family: var(--mono); font-size: 11px; background: rgba(0,0,0,.07); padding: 1px 4px; border-radius: 3px; }
+
+    /* ── Preview modal ──────────────────────────────────────────── */
+    #preview-modal { width: 700px; max-width: 96vw; max-height: 90vh; }
+    .preview-body { flex: 1; overflow-y: auto; padding: 0; display: flex; flex-direction: column; }
+    .preview-body::-webkit-scrollbar { width: 6px; }
+    .preview-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* Metadata grid */
+    .preview-meta { padding: 18px 24px; border-bottom: 1px solid var(--divider); }
+    .preview-meta-title { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--text-3); margin-bottom: 10px; }
+    .meta-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
+    .meta-key { font-size: 12px; color: var(--text-3); font-weight: 500; white-space: nowrap; }
+    .meta-val { font-size: 12px; color: var(--text); font-family: var(--mono); word-break: break-all; }
+
+    /* Content section */
+    .preview-content { padding: 18px 24px; border-bottom: 1px solid var(--divider); flex: 1; }
+    .preview-content-title { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--text-3); margin-bottom: 12px; }
+    .preview-text { font-size: 14px; line-height: 1.75; color: var(--text-2); white-space: pre-wrap; font-family: -apple-system,'Georgia',serif; background: var(--surface-2); border-radius: var(--r-sm); padding: 16px 18px; border: 1px solid var(--border); max-height: 340px; overflow-y: auto; }
+    .preview-text::-webkit-scrollbar { width: 4px; }
+    .preview-text::-webkit-scrollbar-thumb { background: var(--border); }
+
+    /* Raw JSON toggle */
+    .preview-raw { padding: 14px 24px 18px; }
+    .preview-raw summary { font-size: 12px; font-weight: 600; color: var(--accent); cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; }
+    .preview-raw summary::before { content: '▶'; font-size: 9px; transition: transform .15s; }
+    .preview-raw[open] summary::before { transform: rotate(90deg); }
+    .preview-raw summary::-webkit-details-marker { display: none; }
+    .json-viewer { margin-top: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 14px 16px; font-family: var(--mono); font-size: 12px; line-height: 1.65; overflow-x: auto; white-space: pre; }
+    /* JSON syntax colors */
+    .jk { color: #0062CC; }           /* key */
+    .js { color: #1A7A35; }           /* string value */
+    .jn { color: var(--amber); }      /* number */
+    .jb { color: var(--purple); }     /* boolean / null */
+
+    /* ── Toast ──────────────────────────────────────────────────── */
+    .toast { position: fixed; bottom: 24px; right: 24px; z-index: 300; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 11px 17px; font-size: 13px; font-weight: 500; box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 8px; animation: toast-in .2s ease; max-width: 340px; }
+    @keyframes toast-in { from { opacity:0; transform:translateY(10px); } }
+    .toast.success { border-color: rgba(52,199,89,.3);   color: #1A7A35; }
+    .toast.error   { border-color: rgba(255,59,48,.3);   color: #C0392B; }
+    .toast.info    { border-color: rgba(0,122,255,.25);  color: var(--accent); }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">Graph<span class="accent">RAG</span></div>
+    <div class="hspacer"></div>
+    <div style="display:flex;gap:6px;">
+      <div class="pill" id="pill-init"><span class="dot"></span><span id="pill-init-text">Not Initialized</span></div>
+      <div class="pill" id="pill-idx"><span class="dot"></span><span id="pill-idx-text">Not Indexed</span></div>
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <!-- Sidebar -->
+    <aside>
+      <div class="sidebar-scroll">
+
+        <!-- Workspace info -->
+        <div class="section">
+          <div class="sect-label">Workspace</div>
+          <div class="info-card">
+            <div class="irow"><span class="k">Root</span><span class="v" id="ws-path" title="">—</span></div>
+            <div class="irow"><span class="k">Documents</span><span class="v" id="file-count">—</span></div>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="section">
+          <div class="sect-label">Actions</div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" id="btn-init"  onclick="runInit()">⚡ Initialize</button>
+            <button class="btn btn-primary  btn-sm" id="btn-index" onclick="runIndex()">▶ <span id="index-btn-label">Index</span></button>
+          </div>
+          <button class="btn btn-danger btn-sm btn-full" id="btn-wipe" onclick="wipeGraph()">🗑 Wipe Knowledge Graph</button>
+          <button class="btn btn-secondary btn-sm btn-full" onclick="openSettings()">⚙  Configure Settings</button>
+          <button class="btn btn-secondary btn-sm btn-full" id="btn-repair" onclick="repairSettings()" title="Removes cache: block incompatible with GraphRAG v1.x+">🔧  Repair settings.yaml</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- File browser -->
+        <div class="section">
+          <div class="sect-label">
+            Input Files
+            <button onclick="loadFiles()" title="Refresh">↻</button>
+          </div>
+
+          <!-- Search bar -->
+          <div class="file-search-wrap">
+            <span class="search-icon">⌕</span>
+            <input id="file-search" type="text" placeholder="Search files and content…" oninput="onSearchInput(this)">
+            <button class="search-clear" id="search-clear-btn" onclick="clearSearch()">✕</button>
+          </div>
+
+          <!-- Select all / none -->
+          <div class="sel-bar">
+            <span class="sel-count" id="sel-count">0 selected</span>
+            <button class="sel-btn" onclick="selectAll()">All</button>
+            <button class="sel-btn" onclick="selectNone()">None</button>
+          </div>
+
+          <!-- File list -->
+          <div id="file-list" class="file-list">
+            <div class="file-empty">Loading…</div>
+          </div>
+
+          <div class="hint-box">
+            Drop <code>.json</code> files into:<br>
+            <code id="input-path-hint">rag_workspace/input/</code>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Log -->
+        <div class="section">
+          <div class="sect-label">Log <button onclick="clearLog()" title="Clear">✕</button></div>
+          <div id="log-output"><span class="ll">Ready.</span></div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- Chat -->
+    <main>
+      <div id="messages">
+        <div class="welcome" id="welcome">
+          <div class="welcome-icon">🕸️</div>
+          <h2>GraphRAG Testing Interface</h2>
+          <p>Initialize your workspace, drop JSON documents into the input folder, run indexing, then start asking questions.</p>
+          <div class="step-cards">
+            <div class="step-card"><strong>Step 1</strong>Initialize workspace</div>
+            <div class="step-card"><strong>Step 2</strong>Configure for Ollama</div>
+            <div class="step-card"><strong>Step 3</strong>Drop .json files in input/</div>
+            <div class="step-card"><strong>Step 4</strong>Select files &amp; index</div>
+            <div class="step-card"><strong>Step 5</strong>Ask a question below</div>
+          </div>
+        </div>
+      </div>
+      <div class="input-area">
+        <select id="search-method">
+          <option value="global">🌐  Global</option>
+          <option value="local">📍  Local</option>
+        </select>
+        <textarea id="query-input" placeholder="Ask a question about your documents…  (Enter to send · Shift+Enter for newline)" rows="1"></textarea>
+        <button id="send-btn" onclick="sendQuery()">➤</button>
+      </div>
+    </main>
+
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="settings-overlay" onclick="overlayClick(event,'settings-overlay')">
+  <div class="modal" id="settings-modal">
+    <div class="modal-header">
+      <h2>Configure Settings</h2>
+      <button class="modal-close" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="tab-btn active" id="tab-btn-editor"   onclick="switchTab('editor')">Edit settings.yaml</button>
+      <button class="tab-btn"        id="tab-btn-template" onclick="switchTab('template')">Quick Setup</button>
+    </div>
+    <div class="modal-body">
+      <div class="tab-pane active" id="tab-editor">
+        <p style="font-size:12px;color:var(--text-3)">Edit <code style="font-family:var(--mono);font-size:11px">settings.yaml</code> directly. Saved to disk on Save.</p>
+        <textarea class="yaml-editor" id="settings-editor" spellcheck="false"></textarea>
+      </div>
+      <div class="tab-pane" id="tab-template">
+        <div class="callout blue">Generates a complete <code>settings.yaml</code> configured for an OpenAI-compatible local server (Ollama or LM Studio). This will <strong>overwrite</strong> your current settings.</div>
+        <div class="form-group"><label>API Base URL</label><input id="tpl-api-base" type="text" value="http://localhost:11434" placeholder="http://localhost:11434  (Ollama)  ·  http://localhost:1234  (LM Studio)"></div>
+        <div class="form-group"><label>Chat Model</label><input id="tpl-chat-model" type="text" value="llama3.2" placeholder="e.g. llama3.2, mistral, qwen2.5"></div>
+        <div class="form-group"><label>Embedding Model</label><input id="tpl-embed-model" type="text" value="nomic-embed-text" placeholder="e.g. nomic-embed-text, mxbai-embed-large"></div>
+        <div class="callout green"><strong>JSON input is pre-configured.</strong> The template maps <code>content</code> → document text and <code>title</code> → document title.</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" onclick="closeSettings()">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="modal-save-btn" onclick="saveFromModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- File preview modal -->
+<div class="modal-overlay" id="preview-overlay" onclick="overlayClick(event,'preview-overlay')">
+  <div class="modal" id="preview-modal">
+    <div class="modal-header">
+      <h2 id="preview-heading">Preview</h2>
+      <button class="modal-close" onclick="closePreview()">✕</button>
+    </div>
+    <div class="preview-body">
+
+      <div class="preview-meta">
+        <div class="preview-meta-title">Metadata</div>
+        <div class="meta-grid" id="preview-meta-grid"><!-- filled by JS --></div>
+      </div>
+
+      <div class="preview-content">
+        <div class="preview-content-title">Content</div>
+        <div class="preview-text" id="preview-text"><!-- filled by JS --></div>
+      </div>
+
+      <details class="preview-raw" id="preview-raw-details">
+        <summary>Raw JSON</summary>
+        <div class="json-viewer" id="preview-json"><!-- filled by JS --></div>
+      </details>
+
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────────────────────────────────────────────── -->
+<script>
+/* ── State ─────────────────────────────────────────────────────── */
+let isStreaming  = false;
+let isQuerying   = false;
+let activeTab    = 'editor';
+let selectedFiles = new Set();   // set of selected filenames
+let allKnownFiles = [];          // [{name, title}, ...]
+let searchTimer  = null;
+
+/* ── Boot ──────────────────────────────────────────────────────── */
+window.addEventListener('DOMContentLoaded', () => {
+  fetchStatus();
+  loadFiles();
+  initTextarea(document.getElementById('query-input'));
+  document.getElementById('query-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuery(); }
+  });
+});
+
+/* ── Status ────────────────────────────────────────────────────── */
+async function fetchStatus() {
+  try {
+    const s = await api('GET', '/api/status');
+    setPill('pill-init', 'pill-init-text', s.initialized, 'Initialized', 'Not Initialized');
+    setPill('pill-idx',  'pill-idx-text',  s.indexed,     'Indexed',     'Not Indexed');
+    document.getElementById('ws-path').textContent = shorten(s.workspace_path, 30);
+    document.getElementById('ws-path').title = s.workspace_path;
+    document.getElementById('file-count').textContent = `${s.file_count} document${s.file_count===1?'':'s'}`;
+    document.getElementById('input-path-hint').textContent = s.input_path ?? 'rag_workspace/input/';
+    document.getElementById('btn-index').disabled = !s.initialized || isStreaming;
+  } catch {}
+}
+
+function setPill(id, textId, ok, yes, no) {
+  document.getElementById(id).className = 'pill' + (ok ? ' ok' : '');
+  document.getElementById(textId).textContent = ok ? yes : no;
+}
+
+/* ── File list ─────────────────────────────────────────────────── */
+async function loadFiles(query = '') {
+  const url = query ? `/api/files/search?q=${encodeURIComponent(query)}` : '/api/files';
+  try {
+    const { files } = await api('GET', url);
+    // On a fresh load (no query), reset known files and re-select all new ones
+    if (!query) {
+      const prev = new Set(allKnownFiles.map(f => f.name));
+      files.forEach(f => { if (!prev.has(f.name)) selectedFiles.add(f.name); });
+      allKnownFiles = files;
+      // Clean up stale selections
+      const current = new Set(files.map(f => f.name));
+      for (const n of [...selectedFiles]) { if (!current.has(n)) selectedFiles.delete(n); }
+    }
+    renderFileList(files);
+  } catch {
+    document.getElementById('file-list').innerHTML = '<div class="file-empty">Could not load files</div>';
+  }
+  updateSelCount();
+  updateIndexBtn();
+}
+
+function renderFileList(files) {
+  const container = document.getElementById('file-list');
+  if (!files.length) {
+    container.innerHTML = '<div class="file-empty">No .json files found</div>';
+    return;
+  }
+  container.innerHTML = files.map(f => {
+    const checked = selectedFiles.has(f.name);
+    return `
+      <div class="file-item${checked ? ' selected' : ''}" id="fi-${CSS.escape(f.name)}">
+        <input type="checkbox" class="file-check" ${checked ? 'checked' : ''}
+               onchange="toggleFile('${esc(f.name)}', this.checked)">
+        <div class="file-body" onclick="openPreview('${esc(f.name)}')">
+          <div class="file-title">${esc(f.title)}</div>
+          <div class="file-fname">${esc(f.name)}</div>
+        </div>
+        <button class="file-preview-btn" onclick="openPreview('${esc(f.name)}')" title="Preview">⬚</button>
+      </div>`;
+  }).join('');
+}
+
+function toggleFile(name, checked) {
+  if (checked) selectedFiles.add(name);
+  else selectedFiles.delete(name);
+  const item = document.getElementById('fi-' + CSS.escape(name));
+  if (item) item.classList.toggle('selected', checked);
+  updateSelCount();
+  updateIndexBtn();
+}
+
+function selectAll() {
+  document.querySelectorAll('.file-check').forEach(cb => {
+    cb.checked = true;
+    const name = cb.closest('.file-item').querySelector('.file-fname').textContent;
+    selectedFiles.add(name);
+    cb.closest('.file-item').classList.add('selected');
+  });
+  updateSelCount(); updateIndexBtn();
+}
+
+function selectNone() {
+  document.querySelectorAll('.file-check').forEach(cb => {
+    cb.checked = false;
+    cb.closest('.file-item').classList.remove('selected');
+  });
+  selectedFiles.clear();
+  updateSelCount(); updateIndexBtn();
+}
+
+function updateSelCount() {
+  document.getElementById('sel-count').textContent =
+    `${selectedFiles.size} selected`;
+}
+
+function updateIndexBtn() {
+  const label = document.getElementById('index-btn-label');
+  label.textContent = selectedFiles.size > 0 ? `Index (${selectedFiles.size})` : 'Index All';
+}
+
+/* ── Search ────────────────────────────────────────────────────── */
+function onSearchInput(el) {
+  const q = el.value;
+  document.getElementById('search-clear-btn').classList.toggle('visible', q.length > 0);
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadFiles(q), 280);
+}
+
+function clearSearch() {
+  const el = document.getElementById('file-search');
+  el.value = '';
+  document.getElementById('search-clear-btn').classList.remove('visible');
+  loadFiles();
+}
+
+/* ── File preview ──────────────────────────────────────────────── */
+async function openPreview(filename) {
+  try {
+    const { data } = await api('GET', `/api/files/preview/${encodeURIComponent(filename)}`);
+
+    // Heading
+    document.getElementById('preview-heading').textContent = data.title || filename;
+
+    // Metadata (everything except "content")
+    const grid = document.getElementById('preview-meta-grid');
+    const metaKeys = Object.keys(data).filter(k => k !== 'content');
+    grid.innerHTML = metaKeys.map(k =>
+      `<span class="meta-key">${esc(k)}</span><span class="meta-val">${esc(String(data[k]))}</span>`
+    ).join('');
+
+    // Content
+    document.getElementById('preview-text').textContent = data.content ?? '(no content field)';
+
+    // Raw JSON with syntax highlighting
+    document.getElementById('preview-json').innerHTML = syntaxHighlight(data);
+
+    // Reset the details toggle
+    document.getElementById('preview-raw-details').open = false;
+
+    document.getElementById('preview-overlay').classList.add('open');
+  } catch (e) {
+    showToast('Preview failed: ' + e.message, 'error');
+  }
+}
+
+function closePreview() {
+  document.getElementById('preview-overlay').classList.remove('open');
+}
+
+/* ── JSON syntax highlighter ───────────────────────────────────── */
+function syntaxHighlight(obj) {
+  const raw = JSON.stringify(obj, null, 2);
+  return raw
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+      match => {
+        if (/^"/.test(match)) {
+          return /:$/.test(match)
+            ? `<span class="jk">${match}</span>`
+            : `<span class="js">${match}</span>`;
+        }
+        if (/true|false/.test(match)) return `<span class="jb">${match}</span>`;
+        if (/null/.test(match))       return `<span class="jb">${match}</span>`;
+        return `<span class="jn">${match}</span>`;
+      }
+    );
+}
+
+/* ── Init workspace ────────────────────────────────────────────── */
+async function runInit() {
+  if (isStreaming) return;
+  clearLog(); log('Initializing workspace…', 'info');
+  setStreaming(true);
+  try {
+    await streamFetch('/api/init', 'GET', null,
+      line => log(line),
+      r => { log(r.message, r.success ? 'done' : 'error'); if (r.success) { showToast('Workspace initialized', 'success'); fetchStatus(); } }
+    );
+  } catch(e) { log(e.message, 'error'); showToast(e.message, 'error'); }
+  finally { setStreaming(false); fetchStatus(); }
+}
+
+/* ── Index documents ───────────────────────────────────────────── */
+async function runIndex() {
+  if (isStreaming) return;
+  clearLog();
+  const files = [...selectedFiles];
+  log(files.length ? `Indexing ${files.length} selected file${files.length===1?'':'s'}…` : 'Indexing all files…', 'info');
+  setStreaming(true);
+  try {
+    await streamFetch('/api/index', 'POST', { files: files.length ? files : null },
+      line => log(line),
+      r => {
+        log(r.message, r.success ? 'done' : 'error');
+        showToast(r.success ? 'Indexing complete!' : 'Indexing failed — see log', r.success ? 'success' : 'error');
+        if (r.success) fetchStatus();
+      }
+    );
+  } catch(e) { log(e.message, 'error'); showToast(e.message, 'error'); }
+  finally { setStreaming(false); fetchStatus(); }
+}
+
+/* ── Query ─────────────────────────────────────────────────────── */
+async function sendQuery() {
+  if (isQuerying) return;
+  const question = document.getElementById('query-input').value.trim();
+  if (!question) return;
+  const method = document.getElementById('search-method').value;
+  const welcome = document.getElementById('welcome');
+  if (welcome) welcome.remove();
+  addMessage('user', question, null);
+  document.getElementById('query-input').value = '';
+  resetTextarea(document.getElementById('query-input'));
+  const tid = addTyping();
+  setQuerying(true);
+  try {
+    const result = await api('POST', '/api/query', { question, method });
+    removeTyping(tid);
+    addMessage('assistant', result.answer, method);
+  } catch(e) {
+    removeTyping(tid);
+    addMessage('assistant', e.message, method, true);
+  } finally { setQuerying(false); }
+}
+
+/* ── Chat rendering ────────────────────────────────────────────── */
+function addMessage(role, text, method, isError = false) {
+  const wrap = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.className = `message ${role}`;
+  const now   = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const badge = method ? `<span class="search-badge">${method==='global'?'🌐 Global':'📍 Local'}</span>` : '';
+  div.innerHTML = `
+    <div class="msg-meta">${role==='user'?'You':'GraphRAG'}<span>·</span>${now}${role==='assistant'?badge:''}</div>
+    <div class="bubble${isError?' is-error':''}">
+      ${role==='user' ? esc(text).replace(/\n/g,'<br>') : renderMd(text)}
+    </div>`;
+  wrap.appendChild(div);
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function addTyping() {
+  const id = 'ty-' + Date.now();
+  const wrap = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.id = id; div.className = 'message assistant typing';
+  div.innerHTML = `<div class="msg-meta">GraphRAG · thinking…</div><div class="bubble"><span class="type-dot"></span><span class="type-dot"></span><span class="type-dot"></span></div>`;
+  wrap.appendChild(div); wrap.scrollTop = wrap.scrollHeight;
+  return id;
+}
+function removeTyping(id) { const e = document.getElementById(id); if (e) e.remove(); }
+
+/* ── Markdown renderer ─────────────────────────────────────────── */
+function renderMd(text) {
+  const e = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const blocks = [];
+  text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_,lang,code) => { blocks.push(`<pre><code>${e(code.trim())}</code></pre>`); return `\x00B${blocks.length-1}\x00`; });
+  text = e(text);
+  text = text.replace(/`([^`\n]+)`/g,'<code>$1</code>');
+  text = text.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  text = text.replace(/^#### (.+)$/gm,'<h4>$1</h4>').replace(/^### (.+)$/gm,'<h3>$1</h3>').replace(/^## (.+)$/gm,'<h2>$1</h2>').replace(/^# (.+)$/gm,'<h2>$1</h2>');
+  text = text.replace(/((?:^\d+\..+\n?)+)/gm, m => `<ol>${m.trim().split('\n').map(l=>`<li>${l.replace(/^\d+\.\s*/,'')}</li>`).join('')}</ol>`);
+  text = text.replace(/((?:^[-*] .+\n?)+)/gm, m => `<ul>${m.trim().split('\n').map(l=>`<li>${l.replace(/^[-*] /,'')}</li>`).join('')}</ul>`);
+  text = '<p>' + text.replace(/\n\n+/g,'</p><p>').replace(/\n/g,'<br>') + '</p>';
+  text = text.replace(/<p>(<[hou])/g,'$1').replace(/(<\/[hou][l234-6]>)<\/p>/g,'$1');
+  text = text.replace(/\x00B(\d+)\x00/g,(_,i)=>blocks[+i]);
+  return text;
+}
+
+/* ── Log ───────────────────────────────────────────────────────── */
+function log(line, type) {
+  const el = document.getElementById('log-output');
+  const d  = document.createElement('div');
+  d.className = 'll';
+  if (!type) {
+    const u = (line||'').toUpperCase();
+    if (u.includes('ERROR')||u.includes('FAIL')) d.classList.add('error');
+    else if (u.includes('WARN'))                 d.classList.add('warn');
+    else if (u.includes('SUCCESS')||u.includes('COMPLET')) d.classList.add('success');
+    else if (u.startsWith('INFO'))               d.classList.add('info');
+  } else { d.classList.add(type); }
+  d.textContent = line || ' ';
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+function clearLog() { document.getElementById('log-output').innerHTML = ''; }
+
+/* ── Settings modal ────────────────────────────────────────────── */
+async function openSettings() {
+  document.getElementById('settings-overlay').classList.add('open');
+  try {
+    const res = await api('GET', '/api/settings');
+    document.getElementById('settings-editor').value = res.content || '';
+  } catch(e) { document.getElementById('settings-editor').value = '# Error: ' + e.message; }
+}
+function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
+
+async function repairSettings() {
+  const btn = document.getElementById('btn-repair');
+  btn.disabled = true;
+  btn.textContent = '🔧  Repairing…';
+  try {
+    const r = await api('POST', '/api/settings/repair');
+    showToast(r.message, r.changed ? 'success' : 'info');
+    if (r.changed) {
+      // Reload the editor if settings modal happens to be open
+      const editor = document.getElementById('settings-editor');
+      if (editor && r.content) editor.value = r.content;
+    }
+  } catch(e) {
+    showToast('Repair failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔧  Repair settings.yaml';
+  }
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  ['editor','template'].forEach(t => {
+    document.getElementById('tab-'+t).classList.toggle('active', t===tab);
+    document.getElementById('tab-btn-'+t).classList.toggle('active', t===tab);
+  });
+  document.getElementById('modal-save-btn').textContent = tab==='editor' ? 'Save' : 'Apply Template';
+}
+async function saveFromModal() { activeTab==='editor' ? await saveSettings() : await applyTemplate(); }
+async function saveSettings() {
+  try {
+    await api('POST', '/api/settings', { content: document.getElementById('settings-editor').value });
+    showToast('settings.yaml saved', 'success'); closeSettings(); fetchStatus();
+  } catch(e) { showToast('Save failed: '+e.message, 'error'); }
+}
+async function applyTemplate() {
+  try {
+    const r = await api('POST', '/api/settings/apply-template', {
+      api_base: document.getElementById('tpl-api-base').value.trim(),
+      chat_model: document.getElementById('tpl-chat-model').value.trim(),
+      embedding_model: document.getElementById('tpl-embed-model').value.trim(),
+    });
+    document.getElementById('settings-editor').value = r.content;
+    switchTab('editor'); showToast('Template applied — review and save', 'info');
+  } catch(e) { showToast('Failed: '+e.message, 'error'); }
+}
+
+/* ── Shared overlay close ──────────────────────────────────────── */
+function overlayClick(e, id) { if (e.target === document.getElementById(id)) { id==='preview-overlay' ? closePreview() : closeSettings(); } }
+
+/* ── Helpers ───────────────────────────────────────────────────── */
+async function api(method, url, body) {
+  const opts = { method, headers: {} };
+  if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const res = await fetch(url, opts);
+  if (!res.ok) { let m=`HTTP ${res.status}`; try { m=(await res.json()).detail||m; } catch{} throw new Error(m); }
+  return res.json();
+}
+
+async function streamFetch(url, method, body, onLine, onDone) {
+  const opts = { method };
+  if (body) { opts.headers = {'Content-Type':'application/json'}; opts.body = JSON.stringify(body); }
+  const res = await fetch(url, opts);
+  if (!res.ok) { let m=`HTTP ${res.status}`; try { m=(await res.json()).detail||m; } catch{} throw new Error(m); }
+  const reader = res.body.getReader();
+  const dec    = new TextDecoder();
+  let   buf    = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const parts = buf.split('\n');
+    buf = parts.pop();
+    for (const p of parts) {
+      if (!p.startsWith('data: ')) continue;
+      try { const d = JSON.parse(p.slice(6)); if (d.done) onDone(d); else if (d.line!==undefined) onLine(d.line); } catch {}
+    }
+  }
+}
+
+async function wipeGraph() {
+  if (!confirm('Wipe the entire knowledge graph?\n\nThis deletes output/ and cache/ and cannot be undone.')) return;
+  try {
+    document.getElementById('btn-wipe').disabled = true;
+    const r = await api('POST', '/api/clear');
+    showToast(r.message, 'success');
+    fetchStatus();
+  } catch(e) {
+    showToast(e.message, 'error');
+  } finally {
+    document.getElementById('btn-wipe').disabled = false;
+  }
+}
+
+function setStreaming(v) { isStreaming=v; document.getElementById('btn-init').disabled=v; document.getElementById('btn-index').disabled=v; document.getElementById('btn-wipe').disabled=v; }
+function setQuerying(v)  { isQuerying=v;  document.getElementById('send-btn').disabled=v; document.getElementById('query-input').disabled=v; }
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function shorten(s, n) { return s&&s.length>n ? '…'+s.slice(-(n-1)) : s; }
+
+function initTextarea(el) { el.style.height='44px'; el.addEventListener('input', ()=>resetTextarea(el)); }
+function resetTextarea(el) { el.style.height='44px'; el.style.height=Math.min(el.scrollHeight,120)+'px'; }
+
+let _tt;
+function showToast(msg, type='info') {
+  document.querySelectorAll('.toast').forEach(t=>t.remove()); clearTimeout(_tt);
+  const el = document.createElement('div');
+  el.className = `toast ${type}`; el.textContent = msg;
+  document.body.appendChild(el);
+  _tt = setTimeout(()=>el.remove(), 4000);
+}
+</script>
+</body>
+</html>
